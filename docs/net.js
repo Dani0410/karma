@@ -1,7 +1,7 @@
 // Online-Räume ohne eigenen Server: Der Browser des Hosts verwaltet die Partie,
 // die anderen verbinden sich direkt mit ihm. PeerJS vermittelt nur den Aufbau.
 (function (root) {
-  const { Room } = root.KarmaRoom, { Game } = root.KarmaEngine;
+  const { Room, MAX } = root.KarmaRoom, { Game } = root.KarmaEngine;
   const Q = new URLSearchParams(location.search), LOCALHOST = ['localhost', '127.0.0.1'].includes(location.hostname);
   const PRE = 'karma-dani0410-' + (LOCALHOST ? 'test-' : ''), SLOT = PRE + 'lobby-', SLOTS = 6;
   const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ', LIMIT = LOCALHOST && +Q.get('limit') || 45000;
@@ -18,7 +18,7 @@
     if (typeof x === 'number') return Number.isFinite(x) ? x : 0;
     if (typeof x === 'string') return x.slice(0, 160).replace(/[<>"&]/g, c => SWAP[c]);
     if (depth > 6 || typeof x !== 'object') return null;
-    if (Array.isArray(x)) return x.slice(0, 60).map(y => clean(y, depth + 1));
+    if (Array.isArray(x)) return x.slice(0, 120).map(y => clean(y, depth + 1));
     return Object.fromEntries(Object.entries(x).slice(0, 40).filter(([k]) => /^\w{1,16}$/.test(k) && k !== '__proto__').map(([k, y]) => [k, clean(y, depth + 1)]));
   }
   function parse(raw, max) {
@@ -32,7 +32,7 @@
 
   /* ---------- Raum speichern, damit der Host neu laden kann ---------- */
   const save = r => { try {
-    localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), code: r.code, open: r.open, seats: r.seats, phase: r.phase, game: r.game, events: r.events, seq: r.seq, round: r.round }));
+    localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), code: r.code, open: r.open, cfg: r.cfg, seats: r.seats, phase: r.phase, game: r.game, events: r.events, seq: r.seq, round: r.round }));
   } catch { /* Speicher gesperrt */ } };
   const forget = () => { try { localStorage.removeItem(KEY); } catch { /* egal */ } };
   function saved(code) { try { const s = JSON.parse(localStorage.getItem(KEY)); return s && s.code === code && Date.now() - s.at < KEEP ? s : null; } catch { return null; } }
@@ -60,6 +60,7 @@
     function build(code) {
       room = new Room(code, { limit: LIMIT, onChange: () => onChange() });
       room.open = old ? !!old.open : !!hello.open;
+      room.set((old ? old.cfg : hello.cfg) || {});
       if (old) {
         Object.assign(room, { seats: old.seats, phase: old.phase, events: old.events, seq: old.seq, round: old.round,
           game: old.game ? Object.assign(Object.create(Game.prototype), old.game) : null });
@@ -204,7 +205,7 @@
           if (!mine()) return;
           const m = clean(parse(raw, 1000));
           if (!m || m.t !== 'lobby' || !validCode(m.code)) return free(i);
-          found.set(i, { v: { code: m.code, name: String(m.name || 'Gast').slice(0, 16), n: Math.min(6, Math.max(1, m.n | 0)), phase: String(m.phase) } });
+          found.set(i, { v: { code: m.code, name: String(m.name || 'Gast').slice(0, 16), n: Math.min(MAX, Math.max(1, m.n | 0)), phase: String(m.phase) } });
           first = false; show();
         });
         c.on('close', () => mine() && free(i)); c.on('error', () => mine() && free(i));

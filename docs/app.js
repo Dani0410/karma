@@ -1,5 +1,5 @@
 {
-const { Room, BACKS } = KarmaRoom;
+const { Room, BACKS, MAX } = KarmaRoom, { setup, SEATS } = KarmaEngine;
 const ONLINE = document.querySelector('meta[name=karma-online]').content === '1';
 const $ = q => document.querySelector(q), app = $('#app');
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
@@ -13,7 +13,8 @@ const word = r => WORD[r] || String(r);
 let token = store.get('token');
 if (!token) { token = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); store.set('token', token); }
 let me = { name: store.get('name') || '', back: BACKS.includes(store.get('back')) ? store.get('back') : 'rot' };
-let bots = Math.min(5, Math.max(1, +store.get('bots') || 2));
+let bots = Math.min(MAX - 1, Math.max(1, +store.get('bots') || 2));
+const cfg = { deck: +store.get('deck') || 1, jokers: +store.get('jokers') || 2 }; // zuletzt gewählte Karten
 let v = null, sel = new Set(), openSel = null, seen = 0, round = 0, ends = 0, undoEnds = 0, sure = 0, ghost = null;
 let ws = null, local = null, code = null, want = false, tries = 0, status = '';
 let openRoom = false, finder = null, lobbies = [], looked = false;
@@ -53,13 +54,14 @@ function reset() { v = null; sel.clear(); openSel = null; seen = 0; round = 0; g
 function practice() {
   reset();
   local = new Room('', { limit: 0, botDelay: 1300, onChange: r => { if (r === local) got(r.view(0)); } });
+  local.set(cfg);
   local.join(token, me.name || 'Du', me.back);
   for (let i = 0; i < bots; i++) local.addBot();
   send({ t: 'start' });
 }
 function connect(c) {
   want = true; code = c || null; status = v ? 'Verbinde neu …' : 'Verbinde …'; render();
-  const s = ws = KarmaNet.open({ token, name: me.name, back: me.back, open: openRoom }, code);
+  const s = ws = KarmaNet.open({ token, name: me.name, back: me.back, open: openRoom, cfg }, code);
   s.onmessage = e => {
     if (s !== ws) return;
     const m = JSON.parse(e.data);
@@ -155,10 +157,16 @@ function got(n) {
 /* ---------- Ansichten ---------- */
 function viewLobbies() {
   if (!lobbies.length) return `<p class="note">${looked ? 'Gerade ist keine Lobby offen. Mach einfach selbst eine auf.' : 'Suche offene Lobbys …'}</p>`;
-  return `<ul class="people">${lobbies.map(l => { const full = l.n >= 6, run = l.phase === 'swap' || l.phase === 'play';
-    return `<li><span>Raum von ${esc(l.name)}<small>${l.n} von 6 Spielern${run ? ', Runde läuft' : ''}</small></span><button class="line" data-do="join" data-v="${esc(l.code)}" ${full || run ? 'disabled' : ''} aria-label="Raum von ${esc(l.name)} beitreten">${full ? 'Voll' : run ? 'Läuft' : 'Beitreten'}</button></li>`; }).join('')}</ul>`;
+  return `<ul class="people">${lobbies.map(l => { const full = l.n >= MAX, run = l.phase === 'swap' || l.phase === 'play';
+    return `<li><span>Raum von ${esc(l.name)}<small>${l.n} von ${MAX} Spielern${run ? ', Runde läuft' : ''}</small></span><button class="line" data-do="join" data-v="${esc(l.code)}" ${full || run ? 'disabled' : ''} aria-label="Raum von ${esc(l.name)} beitreten">${full ? 'Voll' : run ? 'Läuft' : 'Beitreten'}</button></li>`; }).join('')}</ul>`;
 }
 const pickBack = () => `<div class="backs" role="group" aria-label="Kartenrücken">${BACKS.map(b => back(b, { tag: 'button', attr: `data-do="back" data-v="${b}" aria-label="Rückseite ${BACKN[b]}" aria-pressed="${me.back === b}"` })).join('')}</div>`;
+const DECKN = { 1: '1 Deck', 1.5: '1,5 Decks', 2: '2 Decks' }, JOKN = { 2: '1 schwarzer, 1 roter', 3: '2 schwarze, 1 roter', 4: '2 schwarze, 2 rote' };
+function viewDecks(n, now) { // n Spieler, now = was damit wirklich gespielt wird
+  const seg = (k, list, on, off, name) => `<div class="seg" role="group" aria-label="${k === 'deck' ? 'Decks' : 'Joker'}">${list.map(x => `<button data-do="${k}" data-v="${x}" aria-pressed="${on === x}" ${off(x) ? 'disabled' : ''}>${name(x)}</button>`).join('')}</div>`;
+  return `<div class="field"><span>Karten</span>${seg('deck', [1, 1.5, 2], now.deck, d => SEATS[d] < n, d => DECKN[d])}</div>
+  <div class="field"><span>Joker</span>${now.deck === 1 ? seg('jokers', [2, 3, 4], now.jokers, () => false, j => j) : ''}<p class="note">${now.jokers} Joker: ${JOKN[now.jokers]}</p></div>${n > 6 ? `<p class="note">${n > 9 ? 'Ab 10 Spielern braucht ihr 2 Decks.' : 'Ab 7 Spielern braucht ihr mindestens 1,5 Decks.'}</p>` : ''}`;
+}
 function viewHome() {
   const invited = ONLINE && new URLSearchParams(location.search).get('raum');
   const fan = [{ r: 'B' }, { r: 14, s: 'S' }, { r: 13, s: 'H' }, { r: 12, s: 'C' }, { r: 'R' }];
@@ -169,15 +177,16 @@ function viewHome() {
   <div class="field"><label for="name">Dein Name</label><input id="name" maxlength="16" value="${esc(me.name)}" autocomplete="nickname" placeholder="So sehen dich die anderen"></div>
   <div class="field"><span>Deine Kartenrückseite</span>${pickBack()}</div>
   ${online}
-  <div class="box"><h2>Gegen den Computer üben</h2><div class="stepper"><button data-do="bots" data-v="-1" aria-label="Weniger Gegner">−</button><span><b>${bots}</b> Gegner</span><button data-do="bots" data-v="1" aria-label="Mehr Gegner">+</button></div><button class="${ONLINE ? 'line' : 'main'}" data-do="practice">Üben starten</button>${ONLINE ? '' : '<p class="note">Online-Räume für deine Freunde gibt es auf der eigenen Website, nicht in dieser Vorschau.</p>'}</div>
+  <div class="box"><h2>Gegen den Computer üben</h2><div class="stepper"><button data-do="bots" data-v="-1" aria-label="Weniger Gegner">−</button><span><b>${bots}</b> Gegner</span><button data-do="bots" data-v="1" aria-label="Mehr Gegner">+</button></div>${viewDecks(bots + 1, setup(bots + 1, cfg))}<button class="${ONLINE ? 'line' : 'main'}" data-do="practice">Üben starten</button>${ONLINE ? '' : '<p class="note">Online-Räume für deine Freunde gibt es auf der eigenen Website, nicht in dieser Vorschau.</p>'}</div>
   <button class="line" data-do="rules">Regeln ansehen</button></div>`;
 }
 function viewLobby() {
   const host = v.you === v.host;
   return `<div class="home"><div class="box"><p style="text-align:center">Raumcode</p><p class="code">${esc(v.code)}</p><button class="main" data-do="copy">Einladungslink kopieren</button>
   <p class="note">${v.open ? 'Offene Lobby: Alle auf der Startseite können beitreten.' : 'Privater Raum: Beitreten geht nur mit Code oder Link.'}</p>${host ? `<button class="line" data-do="open-room" data-v="${v.open ? 0 : 1}">${v.open ? 'Auf privat stellen' : 'Für alle öffnen'}</button><p class="note">Lass diese Seite offen, solange ihr spielt. Der Raum läuft auf deinem Gerät.</p>` : ''}</div>
-  <div class="box"><h2>${v.seats.length} von 6 Spielern</h2><ul class="people">${v.seats.map((s, i) => `<li>${back(s.back)}<span>${esc(s.name)}${i === v.you ? ' (du)' : ''}<small>${[i === v.host ? 'Startet die Runde' : '', s.conn ? '' : 'Gerade nicht verbunden', s.wins ? s.wins + '× gewonnen' : '', s.losses ? s.losses + '× verloren' : ''].filter(Boolean).join(', ')}</small></span>${host && i !== v.you ? `<button class="kick line" data-do="kick" data-v="${i}" aria-label="${esc(s.name)} entfernen">Entfernen</button>` : ''}</li>`).join('')}</ul>
-  ${host && v.seats.length < 6 ? '<button class="line" data-do="bot">Bot dazusetzen</button>' : ''}</div>
+  <div class="box"><h2>${v.seats.length} von ${MAX} Spielern</h2><ul class="people">${v.seats.map((s, i) => `<li>${back(s.back)}<span>${esc(s.name)}${i === v.you ? ' (du)' : ''}<small>${[i === v.host ? 'Startet die Runde' : '', s.conn ? '' : 'Gerade nicht verbunden', s.wins ? s.wins + '× gewonnen' : '', s.losses ? s.losses + '× verloren' : ''].filter(Boolean).join(', ')}</small></span>${host && i !== v.you ? `<button class="kick line" data-do="kick" data-v="${i}" aria-label="${esc(s.name)} entfernen">Entfernen</button>` : ''}</li>`).join('')}</ul>
+  ${host && v.seats.length < MAX ? '<button class="line" data-do="bot">Bot dazusetzen</button>' : ''}</div>
+  <div class="box">${host ? viewDecks(v.seats.length, v) : `<p>Gespielt wird mit ${DECKN[v.deck] || ''} und ${v.jokers} Jokern (${JOKN[v.jokers] || ''}).</p>`}</div>
   ${pickBack()}
   ${host ? `<button class="main" data-do="start" ${v.seats.length < 2 ? 'disabled' : ''}>${v.seats.length < 2 ? 'Warte auf Mitspieler' : 'Spiel starten'}</button>` : `<p>Warte, bis ${esc(v.seats[v.host]?.name || 'jemand')} startet.</p>`}
   <div class="row"><button class="line" data-do="rules">Regeln</button><button class="line" data-do="leave">Raum verlassen</button></div></div>`;
@@ -230,11 +239,11 @@ function viewGame() {
   else if (swap && undoing()) acts = `<button class="line" data-do="unswap">Zurück (<span id="undo">${undoLeft()}</span>)</button>`;
   else if (mine) {
     const take = v.openChoice ? `<button class="line" data-do="pickup">Nur Stapel nehmen</button><button class="main" data-do="pickupopen">Stapel und offene Karte</button>`
-      : v.canPickup ? `<button class="${legal.size || v.zone === 'down' && !v.attack ? 'line' : 'main'}" data-do="pickup">${sure ? 'Wirklich aufnehmen?' : v.attack && v.pileN === 1 ? 'Joker annehmen' : `Aufnehmen (${v.pileN - (v.attack ? v.pile.filter(c => !c.s).length : 0)})`}</button>` : '';
+      : v.canPickup ? `<button class="${legal.size || v.zone === 'down' && !v.attack ? 'line' : 'main'}" data-do="pickup">${sure ? 'Wirklich aufnehmen?' : v.attack && v.pile.filter(c => !c.s).length === v.pileN ? 'Joker annehmen' : `Aufnehmen (${v.pileN - (v.attack ? v.pile.filter(c => !c.s).length : 0)})`}</button>` : '';
     acts = take + (legal.size ? `<button class="main" data-do="play" ${sel.size ? '' : 'disabled'}>${w3 && more.length ? `${sel.size - more.length > 1 ? sel.size - more.length + '× ' : ''}3, dann ${more.length > 1 ? more.length + '× ' : ''}${word(more[0].r)}` : sel.size > 1 ? sel.size + ' Karten legen' : 'Legen'}</button>` : '');
   } else if (v.onlyBots && v.you === v.host) acts = '<button class="main" data-do="start">Neue Runde starten</button>';
-  return `<div class="game ${swap ? 'swapping' : ''}"><div class="bar"><button data-do="leave">${local ? 'Beenden' : 'Verlassen'}</button><span class="sp">${status ? esc(status) : v.code ? esc(v.code) : 'Übungsspiel'}</span><button data-do="rules" aria-label="Regeln">?</button>${s.out || s.auto || swap ? '' : '<button data-do="pause">Bot übernimmt</button>'}</div>
-  <div class="opps">${opp}</div>
+  return `<div class="game ${swap ? 'swapping' : ''} ${n > 6 ? 'crowd' : ''}"><div class="bar"><button data-do="leave">${local ? 'Beenden' : 'Verlassen'}</button><span class="sp">${status ? esc(status) : v.code ? esc(v.code) : 'Übungsspiel'}</span><button data-do="rules" aria-label="Regeln">?</button>${s.out || s.auto || swap ? '' : '<button data-do="pause">Bot übernimmt</button>'}</div>
+  <div class="opps ${n > 6 ? 'many' : ''}">${opp}</div>
   <div class="mid"><div class="piles" ${swap ? 'hidden' : ''}><div class="pile">${v.stock ? back(s.back) : '<div class="slot"></div>'}<p>${v.stock ? 'Noch ' + v.stock : 'Leer'}</p></div>
   <div class="pile" data-pile>${pile || '<div class="slot"></div>'}${ghost ? ghost.back ? back(ghost.back, { cls: 'ghost' }) : face(ghost, { cls: 'ghost' }) : ''}<p>Stapel: ${v.pileN}</p></div>
   <svg class="arrow ${v.dir < 0 ? 'rev' : ''}" viewBox="0 0 24 24" role="img" aria-label="${v.dir > 0 ? 'Im Uhrzeigersinn' : 'Gegen den Uhrzeigersinn'}"><path d="M20 12a8 8 0 1 1-2.500-5.800M20 2.500v4.500h-4.500"/></svg></div></div>
@@ -267,6 +276,7 @@ function render() {
   if (now !== mode) { scrollTo(0, 0); mode = now; }
   find(ONLINE && now === 'home' && !new URLSearchParams(location.search).get('raum')); awake();
   layout(); if ($('#hand')) $('#hand').scrollTop = sc;
+  const on = $('.many .opp.on'); if (on) on.parentElement.scrollTop = on.offsetTop - on.parentElement.offsetTop - 4; // wer dran ist, bleibt sichtbar
   if (old) $(old)?.focus({ preventScroll: true });
   clock();
 }
@@ -286,7 +296,7 @@ function needName() { saveMe(); if (me.name) return true; toast('Gib zuerst dein
 function tapHand(id) {
   const c = v.hand.find(c => c.id === id); if (!c) return;
   if (v.phase === 'swap') { if (v.seats[v.you].ready) return; sel = new Set(sel.has(id) ? [] : [id]); return render(); }
-  const all = v.hand.filter(x => x.r === c.r).map(x => x.id), w3 = with3();
+  const all = c.s ? v.hand.filter(x => x.r === c.r).map(x => x.id) : [id] /* Joker einzeln */, w3 = with3();
   if (!sel.has(id) && mineNow() && !v.legal.includes(id) && !w3) { sel.clear(); toast('Passt gerade nicht. ' + hint()); return render(); }
   if (sel.has(id)) sel.delete(id);
   else if (v.hand.some(x => sel.has(x.id) && x.r === c.r)) sel.add(id);
@@ -302,7 +312,8 @@ app.addEventListener('click', async e => {
   const d = b.dataset.do, x = b.dataset.v; if (d !== 'pickup') sure = 0;
   switch (d) {
     case 'back': me.back = x; saveMe(); if (v) send({ t: 'back', v: x }); render(); break;
-    case 'bots': saveMe(); bots = Math.min(5, Math.max(1, bots + +x)); store.set('bots', bots); render(); break;
+    case 'bots': saveMe(); bots = Math.min(MAX - 1, Math.max(1, bots + +x)); store.set('bots', bots); render(); break;
+    case 'deck': case 'jokers': cfg[d] = +x; store.set(d, x); if (v) send({ t: 'set', [d]: +x }); else { saveMe(); render(); } break;
     case 'practice': saveMe(); practice(); break;
     case 'create': if (needName()) { openRoom = x === '1'; connect(); } break;
     case 'refresh': finder?.again(); toast('Suche läuft …', 1500); break;

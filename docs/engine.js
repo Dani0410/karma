@@ -6,10 +6,19 @@
   const isJoker = r => r === 'B' || r === 'R';
   const isSpecial = r => r === 2 || r === 10 || isJoker(r);
 
-  function deck() {
-    const d = []; let id = 0;
-    for (const s of 'SHDC') for (let r = 2; r <= 14; r++) d.push({ id: id++, r, s });
-    d.push({ id: id++, r: 'B' }, { id: id++, r: 'R' });
+  // Decks: jeder braucht 9 Karten, daher die Höchstzahl an Spielern
+  const DECKS = [1, 1.5, 2], SEATS = { 1: 6, 1.5: 9, 2: 12 };
+  const SUITS = { 1: 'SHDC', 1.5: 'SHDCSH', 2: 'SHDCSHDC' };   // halbes Deck: Pik und Herz komplett
+  const JOKERS = { 2: 'BR', 3: 'BBR', 4: 'BBRR' };
+  // Was wirklich gespielt wird: genug Karten für alle, Joker frei wählbar nur bei einem Deck
+  function setup(n, cfg = {}) {
+    const want = DECKS.includes(cfg.deck) ? cfg.deck : 1, size = DECKS.find(d => d >= want && SEATS[d] >= n) || 2;
+    return { deck: size, jokers: size === 1 ? (JOKERS[cfg.jokers] ? cfg.jokers : 2) : size === 1.5 ? 3 : 4 };
+  }
+  function deck(cfg) {
+    const { deck: size, jokers } = setup(0, cfg), d = []; let id = 0;
+    for (const s of SUITS[size]) for (let r = 2; r <= 14; r++) d.push({ id: id++, r, s });
+    for (const r of JOKERS[jokers]) d.push({ id: id++, r });
     return d;
   }
   function shuffle(a, rnd) {
@@ -18,8 +27,8 @@
   }
 
   class Game {
-    constructor(n, rnd = Math.random) {
-      const d = shuffle(deck(), rnd);
+    constructor(n, cfg, rnd = Math.random) {
+      const d = shuffle(deck(setup(n, cfg)), rnd);
       this.p = Array.from({ length: n }, () => ({
         down: d.splice(0, 3), open: d.splice(0, 3), hand: d.splice(0, 3), out: false, swapped: false }));
       this.stock = d; this.pile = []; this.gone = [];
@@ -125,5 +134,5 @@
       this.turn = i;
     }
   }
-  return { Game, deck, isJoker, isSpecial };
+  return { Game, deck, setup, isJoker, isSpecial, DECKS, SEATS };
 });

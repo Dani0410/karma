@@ -116,3 +116,19 @@ dialog .main{width:100%;margin-top:8px}
 
 /* Offene Lobbys */
 #lobbies button{flex:none}
+
+/* Kartenauswahl */
+.seg{display:flex;gap:6px}
+.seg button{flex:1;background:var(--felt);padding:8px 6px}
+.seg [aria-pressed=true]{background:var(--gold);color:#2b0a10;font-weight:700}
+
+/* Viele Mitspieler: kompakter */
+.opps.many{--mw:clamp(15px,min(5.200vw,2.700dvh),30px);gap:4px;padding:0 4px}
+.many .opp{flex:0 1 calc(25% - 4px);min-width:0;max-width:150px;padding:3px 3px 4px;border-radius:9px}
+.many .opp b{font-size:13px}.many .opp small{font-size:11px;margin-bottom:1px}
+.many .tab{gap:3px}.many .stack{padding-top:3px}
+@media(min-width:760px){.many .opp{flex-basis:calc(16.600% - 4px)}}
+/* Wird es eng, scrollen die Mitspieler, die eigenen Karten und Knöpfe bleiben ganz sichtbar */
+.game.crowd{grid-template-rows:auto minmax(60px,auto) minmax(84px,1fr) auto auto auto}
+.game.crowd.swapping{grid-template-rows:auto minmax(60px,auto) minmax(0,1fr) auto auto auto}
+.opps.many{overflow:hidden auto;overscroll-behavior:contain;align-content:flex-start}

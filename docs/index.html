@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <title>Karma Kartenspiel</title>
-<meta name="description" content="Karma, ein Kartenspiel für 2 bis 6 Leute. Online mit Freunden oder gegen den Computer.">
+<meta name="description" content="Karma, ein Kartenspiel für 2 bis 12 Leute. Online mit Freunden oder gegen den Computer.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#5a1220">
 <meta name="karma-online" content="1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src https://0.peerjs.com wss://0.peerjs.com; base-uri 'none'; form-action 'none'">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -28,18 +28,20 @@
     <dt>3</dt><dd>Muss vom Wert passen und dreht die Richtung. Sind nur zwei im Spiel, bist du nochmal dran. Mehrere 3er zählen als eine. Zu zweit kannst du die nächste Karte gleich mitauswählen.</dd>
     <dt>7</dt><dd>Geht immer. Der Nächste legt 3 bis 7, eine 2, eine 10 oder einen Joker.</dd>
     <dt>10</dt><dd>Geht immer. Der ganze Stapel ist raus, der Nächste beginnt frei.</dd>
-    <dt>Joker</dt><dd>Geht immer. Der Nächste nimmt den Stapel. Nur Rot kontert Schwarz, dann trifft es den Übernächsten. Danach ist der Joker aus dem Spiel.</dd>
+    <dt>Joker</dt><dd>Geht immer. Der Nächste nimmt den Stapel. Nur Rot kontert Schwarz, dann trifft es den Übernächsten. Alle schwarzen Joker sind gleich viel wert, Rot ist höher. Danach ist der Joker aus dem Spiel.</dd>
   </dl>
+  <p><b>Decks:</b> Bis 6 Spieler reicht 1 Deck, bis 9 braucht ihr 1,5 und bis 12 dann 2 Decks. Bei 1,5 Decks kommen alle Pik- und Herzkarten doppelt vor.</p>
+  <p><b>Zahl der Joker:</b> Bei 1 Deck wählt der Host 2 Joker (1 schwarzer, 1 roter), 3 (2 schwarze, 1 roter) oder 4 (2 schwarze, 2 rote). Bei 1,5 Decks sind es 3, bei 2 Decks 4.</p>
   <p><b>Tauschen:</b> Vor dem Start darfst du eine Handkarte gegen eine offene Karte tauschen. Danach hast du 3 Sekunden, um es rückgängig zu machen.</p>
   <p><b>Aufnehmen:</b> Kannst oder willst du nicht legen, nimmst du den Stapel und spielst sofort aus der Hand weiter. Passt deine letzte offene Karte nicht, darfst du sie mitnehmen.</p>
   <p><b>Verdeckt:</b> Du deckst blind eine Karte auf. Passt sie nicht, nimmst du sie mit dem Stapel auf.</p>
   <p><b>Ende:</b> Wer als Letzter noch Karten hat, verliert. Gewinnen geht auch mit 2, 10 oder Joker.</p>
   <button class="main" id="closeRules">Schließen</button>
 </dialog>
-<script src="engine.js"></script>
-<script src="room.js"></script>
+<script src="engine.js?v=2"></script>
+<script src="room.js?v=2"></script>
 <script src="peerjs.min.js"></script>
-<script src="net.js"></script>
-<script src="app.js"></script>
+<script src="net.js?v=2"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>
