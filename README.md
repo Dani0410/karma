@@ -1,32 +1,20 @@
 # KARMA online
 
-Euer Kartenspiel als Website für 2 bis 6 Leute. Der Server verwaltet die Partien, es muss also niemand einen Tab offen lassen.
+Unser Kartenspiel als Website für 2 bis 6 Leute: https://dani0410.github.io/karma/
 
-## Kostenlos online stellen (einmalig, am besten am PC)
+## So funktioniert es
 
-1. Entpacke die ZIP-Datei.
-2. Lege auf https://github.com ein neues Repository an, zum Beispiel `karma`.
-3. Klick dort auf "uploading an existing file" und zieh den **Inhalt** des Ordners hinein (auch den Ordner `public`). Dann "Commit changes".
-4. Melde dich auf https://render.com mit deinem GitHub-Konto an.
-5. Klick auf New, dann Web Service, und wähle das Repository aus.
-6. Einstellungen: Build Command `npm install`, Start Command `npm start`, Instance Type `Free`.
-7. Nach dem Start zeigt Render oben deine Adresse an (`https://….onrender.com`). Die schickst du deinen Freunden.
+- GitHub Pages liefert den Ordner `docs` aus. Einen eigenen Server gibt es nicht.
+- Der Browser des Hosts verwaltet die Partie, die anderen verbinden sich direkt mit ihm (WebRTC). PeerJS (https://peerjs.com) vermittelt nur den Verbindungsaufbau.
+- Der Host muss die Seite offen lassen. Lädt er neu, geht die Runde weiter. Verlässt er den Raum, schließt er für alle.
+- Offene Lobbys stehen mit dem Namen des Hosts auf der Startseite, höchstens 6 gleichzeitig. Private Räume gehen nur mit Code oder Link.
 
-## Gut zu wissen
+## Am eigenen PC testen
 
-- Nach 15 Minuten ohne Besucher schläft der Gratis-Server ein. Der erste Aufruf danach dauert ungefähr eine Minute.
-- Räume liegen nur im Arbeitsspeicher. Startet der Server neu oder schläft er ein, sind laufende Räume weg.
-- Leere Räume werden nach einer Stunde gelöscht.
-
-## Am eigenen PC starten
-
-Mit installiertem Node.js 20 oder neuer: `npm install`, dann `npm start`, dann http://localhost:3000 öffnen.
+`python -m http.server 3000 -d docs`, dann http://localhost:3000 öffnen.
 
 ## Anpassen
 
-- Zeitlimit: Umgebungsvariable `ZEITLIMIT_MS` (Standard 45000)
-- Zeit zum Zurückgehen beim Tauschen: `UNDO_MS` (Standard 3000)
-- Bot-Tempo: `BOT_MS` (Standard 1300)
-- Regeln: `public/engine.js`, Räume und Bots: `public/room.js`, Aussehen: `public/style.css`
+- Regeln: `docs/engine.js`, Räume und Bots: `docs/room.js`, Verbindung und Lobbyliste: `docs/net.js`, Aussehen: `docs/style.css`
 
-Schrift: Zilla Slab, SIL Open Font License 1.1.
+Schrift: Zilla Slab, SIL Open Font License 1.1. PeerJS: MIT.

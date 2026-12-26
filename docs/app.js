@@ -16,6 +16,7 @@ let me = { name: store.get('name') || '', back: BACKS.includes(store.get('back')
 let bots = Math.min(5, Math.max(1, +store.get('bots') || 2));
 let v = null, sel = new Set(), openSel = null, seen = 0, round = 0, ends = 0, undoEnds = 0, sure = 0, ghost = null;
 let ws = null, local = null, code = null, want = false, tries = 0, status = '';
+let openRoom = false, finder = null, lobbies = [], looked = false;
 
 /* ---------- Karten zeichnen ---------- */
 const X = [34, 51.5, 69], Y = { t: 27, a: 52, m: 77.5, b: 103, u: 128, h: 43, i: 112 };
@@ -57,33 +58,50 @@ function practice() {
   send({ t: 'start' });
 }
 function connect(c) {
-  want = true; code = c || null; status = 'Verbinde …'; render();
-  const s = ws = new WebSocket(location.origin.replace(/^http/, 'ws'));
-  s.onopen = () => { s.send(JSON.stringify({ t: 'enter', token, name: me.name, back: me.back, code })); };
+  want = true; code = c || null; status = v ? 'Verbinde neu …' : 'Verbinde …'; render();
+  const s = ws = KarmaNet.open({ token, name: me.name, back: me.back, open: openRoom }, code);
   s.onmessage = e => {
     if (s !== ws) return;
     const m = JSON.parse(e.data);
     if (m.t === 'state') { tries = 0; status = ''; code = m.v.code; history.replaceState(null, '', '?raum=' + code); got(m.v); }
     else if (m.t === 'error') { toast(m.msg, 4000); if (!v) home(); }
-    else if (m.t === 'noroom') { home(); toast('Diesen Raum gibt es nicht (mehr).', 4000); }
+    else if (m.t === 'note') toast(m.msg, 5000);
+    else if (m.t === 'noroom') { if (!v || tries > 25) { home(); toast('Diesen Raum gibt es nicht (mehr).', 4000); } }
+    else if (m.t === 'blocked') { if (!v) { home(); toast('Keine direkte Verbindung möglich. Versuch ein anderes WLAN oder mobile Daten.', 7000); } }
+    else if (m.t === 'closed') { home(); toast('Der Host hat den Raum geschlossen.', 5000); }
     else if (m.t === 'kicked') { home(); toast('Du bist nicht mehr in diesem Raum.', 4000); }
     else if (m.t === 'replaced') { home(true); toast('Du spielst jetzt in einem anderen Fenster weiter.', 5000); }
   };
   s.onclose = () => {
     if (s !== ws || !want) return;
     ws = null; tries++;
-    status = tries > 2 ? 'Der Server wacht gerade auf. Das kann eine Minute dauern …' : 'Verbinde neu …';
-    render(); clearTimeout(connect.t); connect.t = setTimeout(() => want && connect(code), Math.min(6000, 600 * tries));
+    status = v && !s.host ? 'Warte auf den Host …' : 'Verbinde neu …';
+    render(); clearTimeout(connect.t); connect.t = setTimeout(() => want && connect(code), Math.min(4000, 700 * tries));
   };
 }
 function home(keep) {
-  want = false; const s = ws; ws = null; if (s) s.close();
+  want = false; tries = 0; clearTimeout(connect.t); const s = ws; ws = null; if (s) s.close();
   if (local) { clearTimeout(local.timer); local = null; }
   code = keep ? code : null; status = ''; reset();
   if (ONLINE && !keep) history.replaceState(null, '', location.pathname);
   render();
 }
-setInterval(() => { if (ws?.readyState === 1) ws.send('{"t":"ping"}'); }, 25000);
+// Beim Schließen sofort abmelden, dann merken es die anderen gleich
+addEventListener('pagehide', () => { ws?.drop(); finder?.stop(); finder = null; });
+addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
+// Bildschirm anlassen, solange man in einem Raum ist
+let lock = null;
+async function awake() {
+  if (!ws || !v) { lock?.release().catch(() => {}); lock = null; return; }
+  if (lock && !lock.released || document.hidden || !navigator.wakeLock || awake.busy) return;
+  awake.busy = true; try { lock = await navigator.wakeLock.request('screen'); } catch { lock = null; } awake.busy = false;
+}
+document.addEventListener('visibilitychange', awake);
+// Offene Lobbys nur auf der Startseite suchen
+function find(on) {
+  if (on && !finder) { looked = false; lobbies = []; finder = KarmaNet.browse((l, done) => { lobbies = l; looked = done; const e = $('#lobbies'); if (e) e.innerHTML = viewLobbies(); }); }
+  else if (!on && finder) { finder.stop(); finder = null; }
+}
 document.addEventListener('visibilitychange', () => { if (!document.hidden && want && !ws) { clearTimeout(connect.t); connect(code); } });
 
 /* ---------- Neuer Stand ---------- */
@@ -135,12 +153,17 @@ function got(n) {
 }
 
 /* ---------- Ansichten ---------- */
+function viewLobbies() {
+  if (!lobbies.length) return `<p class="note">${looked ? 'Gerade ist keine Lobby offen. Mach einfach selbst eine auf.' : 'Suche offene Lobbys …'}</p>`;
+  return `<ul class="people">${lobbies.map(l => { const full = l.n >= 6, run = l.phase === 'swap' || l.phase === 'play';
+    return `<li><span>Raum von ${esc(l.name)}<small>${l.n} von 6 Spielern${run ? ', Runde läuft' : ''}</small></span><button class="line" data-do="join" data-v="${esc(l.code)}" ${full || run ? 'disabled' : ''} aria-label="Raum von ${esc(l.name)} beitreten">${full ? 'Voll' : run ? 'Läuft' : 'Beitreten'}</button></li>`; }).join('')}</ul>`;
+}
 const pickBack = () => `<div class="backs" role="group" aria-label="Kartenrücken">${BACKS.map(b => back(b, { tag: 'button', attr: `data-do="back" data-v="${b}" aria-label="Rückseite ${BACKN[b]}" aria-pressed="${me.back === b}"` })).join('')}</div>`;
 function viewHome() {
   const invited = ONLINE && new URLSearchParams(location.search).get('raum');
   const fan = [{ r: 'B' }, { r: 14, s: 'S' }, { r: 13, s: 'H' }, { r: 12, s: 'C' }, { r: 'R' }];
   const online = !ONLINE ? '' : invited ? `<div class="box"><h2>Du bist in Raum ${esc(invited.slice(0, 4).toUpperCase())} eingeladen</h2><button class="main" data-do="join" data-v="${esc(invited.slice(0, 4))}">Mitspielen</button><button class="line" data-do="home">Etwas anderes machen</button></div>`
-    : `<div class="box"><h2>Mit Freunden</h2><button class="main" data-do="create">Neuen Raum aufmachen</button><div class="row"><input id="code" maxlength="4" placeholder="Raumcode" aria-label="Raumcode" autocomplete="off" autocapitalize="characters"><button class="line" data-do="joincode">Beitreten</button></div></div>`;
+    : `<div class="box"><h2>Mit Freunden</h2><button class="main" data-do="create" data-v="1">Offene Lobby aufmachen</button><button class="line" data-do="create" data-v="0">Privaten Raum aufmachen</button><p class="note">Eine offene Lobby sehen alle, die diese Seite öffnen, samt deinem Namen. In einen privaten Raum kommt man nur mit Code oder Link.</p><div class="row"><input id="code" maxlength="4" placeholder="Raumcode" aria-label="Raumcode" autocomplete="off" autocapitalize="characters"><button class="line" data-do="joincode">Beitreten</button></div></div><div class="box"><h2>Offene Lobbys</h2><div id="lobbies" aria-live="polite">${viewLobbies()}</div><button class="line" data-do="refresh">Neu suchen</button></div>`;
   return `<div class="home"><div class="fan" aria-hidden="true">${fan.map((c, i) => face(c, { st: `transform:rotate(${(i - 2) * 11}deg)` })).join('')}</div>
   <h1>Karma</h1>
   <div class="field"><label for="name">Dein Name</label><input id="name" maxlength="16" value="${esc(me.name)}" autocomplete="nickname" placeholder="So sehen dich die anderen"></div>
@@ -151,7 +174,8 @@ function viewHome() {
 }
 function viewLobby() {
   const host = v.you === v.host;
-  return `<div class="home"><div class="box"><p style="text-align:center">Raumcode</p><p class="code">${esc(v.code)}</p><button class="main" data-do="copy">Einladungslink kopieren</button></div>
+  return `<div class="home"><div class="box"><p style="text-align:center">Raumcode</p><p class="code">${esc(v.code)}</p><button class="main" data-do="copy">Einladungslink kopieren</button>
+  <p class="note">${v.open ? 'Offene Lobby: Alle auf der Startseite können beitreten.' : 'Privater Raum: Beitreten geht nur mit Code oder Link.'}</p>${host ? `<button class="line" data-do="open-room" data-v="${v.open ? 0 : 1}">${v.open ? 'Auf privat stellen' : 'Für alle öffnen'}</button><p class="note">Lass diese Seite offen, solange ihr spielt. Der Raum läuft auf deinem Gerät.</p>` : ''}</div>
   <div class="box"><h2>${v.seats.length} von 6 Spielern</h2><ul class="people">${v.seats.map((s, i) => `<li>${back(s.back)}<span>${esc(s.name)}${i === v.you ? ' (du)' : ''}<small>${[i === v.host ? 'Startet die Runde' : '', s.conn ? '' : 'Gerade nicht verbunden', s.wins ? s.wins + '× gewonnen' : '', s.losses ? s.losses + '× verloren' : ''].filter(Boolean).join(', ')}</small></span>${host && i !== v.you ? `<button class="kick line" data-do="kick" data-v="${i}" aria-label="${esc(s.name)} entfernen">Entfernen</button>` : ''}</li>`).join('')}</ul>
   ${host && v.seats.length < 6 ? '<button class="line" data-do="bot">Bot dazusetzen</button>' : ''}</div>
   ${pickBack()}
@@ -241,6 +265,7 @@ function render() {
     : now === 'home' ? viewHome() : now === 'lobby' ? viewLobby() : now === 'end' ? viewEnd() : viewGame();
   if (cd && $('#code')) $('#code').value = cd;
   if (now !== mode) { scrollTo(0, 0); mode = now; }
+  find(ONLINE && now === 'home' && !new URLSearchParams(location.search).get('raum')); awake();
   layout(); if ($('#hand')) $('#hand').scrollTop = sc;
   if (old) $(old)?.focus({ preventScroll: true });
   clock();
@@ -279,18 +304,21 @@ app.addEventListener('click', async e => {
     case 'back': me.back = x; saveMe(); if (v) send({ t: 'back', v: x }); render(); break;
     case 'bots': saveMe(); bots = Math.min(5, Math.max(1, bots + +x)); store.set('bots', bots); render(); break;
     case 'practice': saveMe(); practice(); break;
-    case 'create': if (needName()) connect(); break;
+    case 'create': if (needName()) { openRoom = x === '1'; connect(); } break;
+    case 'refresh': finder?.again(); toast('Suche läuft …', 1500); break;
+    case 'open-room': send({ t: 'open', v: x === '1' }); break;
     case 'join': if (needName()) connect(x.toUpperCase()); break;
-    case 'joincode': { const c = $('#code').value.trim().toUpperCase(); if (c.length !== 4) return toast('Der Raumcode hat 4 Buchstaben.'); if (needName()) connect(c); break; }
+    case 'joincode': { const c = $('#code').value.trim().toUpperCase(); if (!KarmaNet.validCode(c)) return toast('Der Raumcode hat 4 Buchstaben.'); if (needName()) connect(c); break; }
     case 'home': saveMe(); home(); break;
     case 'rules': $('#rules').showModal(); break;
-    case 'copy': { const u = location.origin + '/?raum=' + v.code; try { await navigator.clipboard.writeText(u); toast('Link kopiert. Schick ihn deinen Freunden.'); } catch { toast(u, 8000); } break; }
+    case 'copy': { const u = location.origin + location.pathname + '?raum=' + v.code; try { await navigator.clipboard.writeText(u); toast('Link kopiert. Schick ihn deinen Freunden.'); } catch { toast(u, 8000); } break; }
     case 'kick': send({ t: 'kick', i: +x }); break;
     case 'unswap': send({ t: 'unswap' }); break;
     case 'bot': case 'start': case 'lobby': case 'pause': case 'resume': send({ t: d }); break;
     case 'leave':
-      if (v.phase === 'play' && !v.seats[v.you].out && !local && leaveT < Date.now()) { leaveT = Date.now() + 3000; return toast('Nochmal tippen zum Verlassen. Ein Bot spielt dann für dich.'); }
-      if (!local) send({ t: 'leave' }); home(); break;
+      if (ws?.host && ws.others() && leaveT < Date.now()) { leaveT = Date.now() + 3000; return toast('Nochmal tippen zum Verlassen. Der Raum schließt dann für alle.'); }
+      if (v.phase === 'play' && !v.seats[v.you].out && !local && !ws?.host && leaveT < Date.now()) { leaveT = Date.now() + 3000; return toast('Nochmal tippen zum Verlassen. Ein Bot spielt dann für dich.'); }
+      if (!local && ws) send({ t: 'leave' }); home(); break;
     case 'hand': tapHand(+x); break;
     case 'open':
       if (v.phase === 'swap') { openSel = openSel === +x ? null : +x; return render(); }
@@ -320,5 +348,7 @@ let leaveT = 0;
 app.addEventListener('keydown', e => { if (e.key !== 'Enter') return; if (e.target.id === 'code') $('[data-do=joincode]').click(); else if (e.target.id === 'name') e.target.blur(); });
 $('#closeRules').onclick = () => $('#rules').close();
 $('#rules').onclick = e => { if (e.target.id === 'rules') e.target.close(); };
-render();
+// Hat der Host neu geladen, geht sein Raum von selbst weiter
+const again = (new URLSearchParams(location.search).get('raum') || '').toUpperCase();
+if (ONLINE && me.name && KarmaNet.hosting(again)) connect(again); else render();
 }

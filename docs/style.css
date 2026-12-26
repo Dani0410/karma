@@ -113,3 +113,6 @@ dialog .main{width:100%;margin-top:8px}
 .swapping{grid-template-rows:auto auto minmax(0,1fr) auto auto auto}
 [hidden]{display:none!important}
 @media(max-height:700px){.bar{padding-block:4px}.bar button{min-height:40px}.opp{padding:4px 6px 6px}.opp small{margin-bottom:1px}.game{grid-template-rows:auto auto minmax(84px,1fr) auto auto auto}.game.swapping{grid-template-rows:auto auto minmax(0,1fr) auto auto auto}.say{min-height:44px;font-size:17px;line-height:1.200}.acts{padding-top:6px;min-height:56px}.acts button{min-height:46px}}
+
+/* Offene Lobbys */
+#lobbies button{flex:none}
