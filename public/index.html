@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Karma Kartenspiel</title>
+<meta name="claude:search" content="Karma, ein Kartenspiel für 2 bis 6 Leute, ähnlich wie Shithead. Man wird seine Handkarten, offenen und verdeckten Karten los, übt gegen Computergegner oder spielt in Online-Räumen. Dunkelroter Kartentisch mit klassischen Spielkarten.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#5a1220">
+<meta name="karma-online" content="0">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="S" viewBox="0 0 24 24"><path d="M12 1C9 6 2 10 2 15.5a4.8 4.8 0 0 0 8.6 3C10.5 20.500 9.500 22 8 23h8c-1.500-1-2.500-2.500-2.600-4.500a4.800 4.800 0 0 0 8.600-3C22 10 15 6 12 1z"/></symbol>
+  <symbol id="H" viewBox="0 0 24 24"><path d="M12 23C7 17 2 13 2 7.800A5.300 5.300 0 0 1 12 5.500 5.300 5.300 0 0 1 22 7.800C22 13 17 17 12 23z"/></symbol>
+  <symbol id="D" viewBox="0 0 24 24"><path d="M12 1c2 4.500 5 8.500 8 11-3 2.500-6 6.500-8 11-2-4.500-5-8.500-8-11 3-2.500 6-6.500 8-11z"/></symbol>
+  <symbol id="C" viewBox="0 0 24 24"><path d="M12 1.500a5 5 0 0 0-4.300 7.600A5 5 0 1 0 10.700 17c-.2 2.300-1.200 4.500-2.700 6h8c-1.500-1.500-2.500-3.700-2.700-6a5 5 0 1 0 3-7.900A5 5 0 0 0 12 1.500z"/></symbol>
+</svg>
+<main id="app"></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="rules">
+  <h2>Eure Hausregeln</h2>
+  <p>Werde als Erster alle Karten los: erst die Hand, dann die offenen, zuletzt die verdeckten Karten.</p>
+  <p>Lege mindestens den Wert der obersten Karte. Mehrere gleiche Handkarten gehen in einem Zug. Von den offenen Karten legst du immer nur eine. Solange der Nachziehstapel reicht, ziehst du auf 3 Handkarten nach.</p>
+  <dl>
+    <dt>2</dt><dd>Geht immer. Danach ist alles erlaubt.</dd>
+    <dt>3</dt><dd>Muss vom Wert passen und dreht die Richtung. Sind nur zwei im Spiel, bist du nochmal dran. Mehrere 3er zählen als eine. Zu zweit kannst du die nächste Karte gleich mitauswählen.</dd>
+    <dt>7</dt><dd>Geht immer. Der Nächste legt 3 bis 7, eine 2, eine 10 oder einen Joker.</dd>
+    <dt>10</dt><dd>Geht immer. Der ganze Stapel ist raus, der Nächste beginnt frei.</dd>
+    <dt>Joker</dt><dd>Geht immer. Der Nächste nimmt den Stapel. Nur Rot kontert Schwarz, dann trifft es den Übernächsten. Danach ist der Joker aus dem Spiel.</dd>
+  </dl>
+  <p><b>Tauschen:</b> Vor dem Start darfst du eine Handkarte gegen eine offene Karte tauschen. Danach hast du 3 Sekunden, um es rückgängig zu machen.</p>
+  <p><b>Aufnehmen:</b> Kannst oder willst du nicht legen, nimmst du den Stapel und spielst sofort aus der Hand weiter. Passt deine letzte offene Karte nicht, darfst du sie mitnehmen.</p>
+  <p><b>Verdeckt:</b> Du deckst blind eine Karte auf. Passt sie nicht, nimmst du sie mit dem Stapel auf.</p>
+  <p><b>Ende:</b> Wer als Letzter noch Karten hat, verliert. Gewinnen geht auch mit 2, 10 oder Joker.</p>
+  <button class="main" id="closeRules">Schließen</button>
+</dialog>
+<script src="engine.js"></script>
+<script src="room.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

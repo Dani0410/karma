@@ -1,0 +1,8 @@
+services:
+  - type: web
+    name: karma-kartenspiel
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm install
+    startCommand: npm start
